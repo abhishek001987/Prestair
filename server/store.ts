@@ -18,12 +18,12 @@ import type {
   StaffUser,
   SystemSettings,
   Visit,
-} from '../src/types/cms';
+} from '../src/types/cms.ts';
 import {
   computeAgeDays,
   getResolutionUpdateLabel,
   isSlaBreached,
-} from '../src/lib/workflow';
+} from '../src/lib/workflow.ts';
 
 export interface StoredStaffUser extends StaffUser {
   passwordHash: string;
