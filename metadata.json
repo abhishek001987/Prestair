@@ -1,0 +1,6 @@
+{
+  "name": "Prestair System LLP — Complaint Management System",
+  "description": "Customer and Staff Complaint Management System for Prestair System LLP commercial kitchen equipment sales, warranty verification, quotations, field service visits, and service books.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

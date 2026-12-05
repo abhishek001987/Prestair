@@ -1,0 +1,612 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net — default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function authEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function authEmailKey() {
+      return request.auth.token.email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerified() && authEmail() == 'abhishek699924.3@gmail.com';
+    }
+
+    function isStaffAdmin() {
+      return isBootstrapAdmin() || (
+        isVerified() && (
+          (exists(/databases/$(database)/documents/staff_users/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/staff_users/$(request.auth.uid)).data.role == 'admin' &&
+            get(/databases/$(database)/documents/staff_users/$(request.auth.uid)).data.active == true) ||
+          (exists(/databases/$(database)/documents/staff_users/$(authEmailKey())) &&
+            get(/databases/$(database)/documents/staff_users/$(authEmailKey())).data.role == 'admin' &&
+            get(/databases/$(database)/documents/staff_users/$(authEmailKey())).data.active == true)
+        )
+      );
+    }
+
+    function isActiveStaff() {
+      return isBootstrapAdmin() || (
+        isVerified() && (
+          (exists(/databases/$(database)/documents/staff_users/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/staff_users/$(request.auth.uid)).data.active == true) ||
+          (exists(/databases/$(database)/documents/staff_users/$(authEmailKey())) &&
+            get(/databases/$(database)/documents/staff_users/$(authEmailKey())).data.active == true)
+        )
+      );
+    }
+
+    function isRecordOwner(data) {
+      return isVerified() && (
+        (('ownerUid' in data) && data.ownerUid == request.auth.uid) ||
+        (('ownerEmail' in data) && data.ownerEmail == authEmail())
+      );
+    }
+
+    // 3. Entity Validation Blueprints (strict key allowlists, types, and size bounds)
+    function isValidStaffUser(data) {
+      return data.keys().hasAll(['id', 'name', 'email', 'role', 'active', 'createdAt', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['id', 'uid', 'name', 'email', 'role', 'phone', 'active', 'createdAt', 'serverUpdatedAt']) &&
+        isValidId(data.id) &&
+        (!('uid' in data) || (data.uid is string && data.uid.size() <= 128)) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.role in ['admin', 'executive', 'manager', 'technician', 'management'] &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+        data.active is bool &&
+        data.createdAt is string && data.createdAt.size() >= 4 && data.createdAt.size() <= 40 &&
+        data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidCustomerProfile(data) {
+      return data.keys().hasAll(['id', 'ownerEmail', 'name', 'contactPerson', 'phone', 'email', 'passwordConfigured', 'createdAt', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerUid', 'ownerEmail', 'name', 'contactPerson', 'phone', 'email', 'googleId', 'passwordConfigured', 'passwordHash', 'createdAt', 'serverUpdatedAt']) &&
+        isValidId(data.id) &&
+        (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
+        data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 160 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        data.contactPerson is string && data.contactPerson.size() >= 1 && data.contactPerson.size() <= 120 &&
+        data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 25 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        (!('googleId' in data) || (data.googleId is string && data.googleId.size() <= 128)) &&
+        data.passwordConfigured is bool &&
+        (!('passwordHash' in data) || (data.passwordHash is string && data.passwordHash.size() <= 160)) &&
+        data.createdAt is string && data.createdAt.size() >= 4 && data.createdAt.size() <= 40 &&
+        data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidOutlet(data) {
+      return data.keys().hasAll(['id', 'customerId', 'ownerEmail', 'name', 'address', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['id', 'customerId', 'ownerUid', 'ownerEmail', 'name', 'address', 'city', 'serverUpdatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.customerId) &&
+        (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
+        data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 160 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        data.address is string && data.address.size() <= 300 &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 80)) &&
+        data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidDevice(data) {
+      return data.keys().hasAll(['id', 'customerId', 'ownerEmail', 'outletId', 'productName', 'serialNo', 'purchaseDate', 'warrantyStart', 'warrantyEnd', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['id', 'customerId', 'ownerUid', 'ownerEmail', 'outletId', 'productName', 'itemCode', 'model', 'serialNo', 'invoiceNo', 'invoiceDate', 'purchaseDate', 'warrantyStart', 'warrantyEnd', 'warrantyNote', 'serviceBookNo', 'specs', 'serverUpdatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.customerId) &&
+        (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
+        data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 160 &&
+        data.outletId is string && data.outletId.size() <= 128 &&
+        data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 160 &&
+        (!('itemCode' in data) || (data.itemCode is string && data.itemCode.size() <= 80)) &&
+        (!('model' in data) || (data.model is string && data.model.size() <= 120)) &&
+        data.serialNo is string && data.serialNo.size() >= 1 && data.serialNo.size() <= 80 &&
+        (!('invoiceNo' in data) || (data.invoiceNo is string && data.invoiceNo.size() <= 80)) &&
+        (!('invoiceDate' in data) || (data.invoiceDate is string && data.invoiceDate.size() <= 40)) &&
+        data.purchaseDate is string && data.purchaseDate.size() >= 4 && data.purchaseDate.size() <= 40 &&
+        data.warrantyStart is string && data.warrantyStart.size() >= 4 && data.warrantyStart.size() <= 40 &&
+        data.warrantyEnd is string && data.warrantyEnd.size() >= 4 && data.warrantyEnd.size() <= 40 &&
+        (!('warrantyNote' in data) || (data.warrantyNote is string && data.warrantyNote.size() <= 300)) &&
+        (!('serviceBookNo' in data) || (data.serviceBookNo is string && data.serviceBookNo.size() <= 60)) &&
+        (!('specs' in data) || (data.specs is string && data.specs.size() <= 500)) &&
+        data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidComplaint(data) {
+      return data.keys().hasAll(['id', 'complaintNo', 'customerId', 'ownerEmail', 'outletId', 'deviceId', 'type', 'issueSummary', 'description', 'status', 'warrantyStatus', 'priority', 'escalated', 'createdAt', 'updatedAt', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['id', 'complaintNo', 'customerId', 'ownerUid', 'ownerEmail', 'outletId', 'deviceId', 'type', 'issueSummary', 'description', 'status', 'warrantyStatus', 'priority', 'assignedTechnicianId', 'assignedTechnicianName', 'assignedTechnicianPhone', 'reopenReason', 'escalated', 'customerConfirmed', 'createdAt', 'updatedAt', 'resolvedAt', 'closedAt', 'serverUpdatedAt']) &&
+        isValidId(data.id) &&
+        data.complaintNo is string && data.complaintNo.size() >= 5 && data.complaintNo.size() <= 40 && data.complaintNo.matches('^[A-Z0-9\\-]+$') &&
+        isValidId(data.customerId) &&
+        (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
+        data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 160 &&
+        data.outletId is string && data.outletId.size() <= 128 &&
+        isValidId(data.deviceId) &&
+        data.type is string && data.type.size() >= 2 && data.type.size() <= 80 &&
+        data.issueSummary is string && data.issueSummary.size() <= 240 &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 2500 &&
+        data.status in ['New', 'Warranty Verified', 'Quotation Pending', 'Quotation Submitted', 'Approved', 'Rejected', 'Technician Assigned', 'Visit Scheduled', 'Visit Done', 'Resolved', 'Closed', 'Reopened', 'Cancelled'] &&
+        data.warrantyStatus in ['In Warranty', 'Out of Warranty'] &&
+        data.priority in ['Low', 'Medium', 'High', 'Critical'] &&
+        (!('assignedTechnicianId' in data) || (data.assignedTechnicianId is string && data.assignedTechnicianId.size() <= 128)) &&
+        (!('assignedTechnicianName' in data) || (data.assignedTechnicianName is string && data.assignedTechnicianName.size() <= 120)) &&
+        (!('assignedTechnicianPhone' in data) || (data.assignedTechnicianPhone is string && data.assignedTechnicianPhone.size() <= 30)) &&
+        (!('reopenReason' in data) || (data.reopenReason is string && data.reopenReason.size() <= 500)) &&
+        data.escalated is bool &&
+        (!('customerConfirmed' in data) || data.customerConfirmed is bool) &&
+        data.createdAt is string && data.createdAt.size() >= 4 && data.createdAt.size() <= 40 &&
+        data.updatedAt is string && data.updatedAt.size() >= 4 && data.updatedAt.size() <= 40 &&
+        (!('resolvedAt' in data) || (data.resolvedAt is string && data.resolvedAt.size() <= 40)) &&
+        (!('closedAt' in data) || (data.closedAt is string && data.closedAt.size() <= 40)) &&
+        data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidVisit(data) {
+      return data.keys().hasAll(['id', 'complaintId', 'ownerEmail', 'visitNo', 'date', 'technicianId', 'technicianName', 'completed', 'resolved', 'nextVisitDate', 'reasonPending', 'notes', 'createdAt', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['id', 'complaintId', 'ownerUid', 'ownerEmail', 'visitNo', 'date', 'technicianId', 'technicianName', 'technicianPhone', 'completed', 'resolved', 'nextVisitDate', 'reasonPending', 'notes', 'createdAt', 'serverUpdatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.complaintId) &&
+        (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
+        data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 160 &&
+        data.visitNo is number && data.visitNo >= 1 && data.visitNo <= 100 &&
+        data.date is string && data.date.size() <= 40 &&
+        data.technicianId is string && data.technicianId.size() <= 128 &&
+        data.technicianName is string && data.technicianName.size() <= 120 &&
+        (!('technicianPhone' in data) || (data.technicianPhone is string && data.technicianPhone.size() <= 30)) &&
+        data.completed is bool &&
+        data.resolved is bool &&
+        data.nextVisitDate is string && data.nextVisitDate.size() <= 40 &&
+        data.reasonPending is string && data.reasonPending.size() <= 120 &&
+        data.notes is string && data.notes.size() <= 1500 &&
+        data.createdAt is string && data.createdAt.size() <= 40 &&
+        data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidQuotation(data) {
+      return data.keys().hasAll(['id', 'complaintId', 'ownerEmail', 'quotationNo', 'amount', 'date', 'required', 'submitted', 'status', 'customerApproval', 'serviceChargesNote', 'updatedAt', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['id', 'complaintId', 'ownerUid', 'ownerEmail', 'quotationNo', 'amount', 'date', 'required', 'submitted', 'status', 'customerApproval', 'serviceChargesNote', 'updatedAt', 'serverUpdatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.complaintId) &&
+        (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
+        data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 160 &&
+        data.quotationNo is string && data.quotationNo.size() <= 60 &&
+        data.amount is number && data.amount >= 0 &&
+        data.date is string && data.date.size() <= 40 &&
+        data.required is bool &&
+        data.submitted is bool &&
+        data.status in ['Pending', 'Submitted', 'Approved', 'Rejected'] &&
+        data.customerApproval in ['Pending', 'Approved', 'Rejected'] &&
+        data.serviceChargesNote is string && data.serviceChargesNote.size() <= 600 &&
+        data.updatedAt is string && data.updatedAt.size() <= 40 &&
+        data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidResolution(data) {
+      return data.keys().hasAll(['id', 'complaintId', 'ownerEmail', 'problemIdentified', 'resolutionDone', 'partsReplaced', 'visitedBy', 'dateResolved', 'customerConfirmation', 'remarks', 'updatedAt', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['id', 'complaintId', 'ownerUid', 'ownerEmail', 'problemIdentified', 'resolutionDone', 'partsReplaced', 'visitedBy', 'dateResolved', 'customerConfirmation', 'remarks', 'updatedAt', 'serverUpdatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.complaintId) &&
+        (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
+        data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 160 &&
+        data.problemIdentified is string && data.problemIdentified.size() <= 1500 &&
+        data.resolutionDone is string && data.resolutionDone.size() <= 1500 &&
+        data.partsReplaced is string && data.partsReplaced.size() <= 500 &&
+        data.visitedBy is string && data.visitedBy.size() <= 120 &&
+        data.dateResolved is string && data.dateResolved.size() <= 40 &&
+        data.customerConfirmation is bool &&
+        data.remarks is string && data.remarks.size() <= 1000 &&
+        data.updatedAt is string && data.updatedAt.size() <= 40 &&
+        data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidServiceBookEntry(data) {
+      return data.keys().hasAll(['id', 'complaintId', 'ownerEmail', 'serialNo', 'bookNo', 'sNo', 'entryDate', 'reportUrl', 'signedReportUrl', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['id', 'complaintId', 'ownerUid', 'ownerEmail', 'serialNo', 'bookNo', 'sNo', 'entryDate', 'reportUrl', 'signedReportUrl', 'serverUpdatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.complaintId) &&
+        (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
+        data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 160 &&
+        data.serialNo is string && data.serialNo.size() <= 80 &&
+        data.bookNo is string && data.bookNo.size() <= 60 &&
+        data.sNo is string && data.sNo.size() <= 60 &&
+        data.entryDate is string && data.entryDate.size() <= 40 &&
+        data.reportUrl is string && data.reportUrl.size() <= 400 &&
+        data.signedReportUrl is string && data.signedReportUrl.size() <= 400 &&
+        data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll(['id', 'complaintId', 'ownerEmail', 'amount', 'status', 'receivedAt', 'mode', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['id', 'complaintId', 'ownerUid', 'ownerEmail', 'quotationId', 'amount', 'status', 'receivedAt', 'mode', 'referenceNo', 'notes', 'serverUpdatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.complaintId) &&
+        (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
+        data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 160 &&
+        (!('quotationId' in data) || (data.quotationId is string && data.quotationId.size() <= 128)) &&
+        data.amount is number && data.amount >= 0 &&
+        data.status in ['Pending', 'Partial', 'Received'] &&
+        data.receivedAt is string && data.receivedAt.size() <= 40 &&
+        data.mode is string && data.mode.size() <= 30 &&
+        (!('referenceNo' in data) || (data.referenceNo is string && data.referenceNo.size() <= 120)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+        data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidAttachment(data) {
+      return data.keys().hasAll(['id', 'complaintId', 'ownerEmail', 'fileUrl', 'fileName', 'fileType', 'mimeType', 'sizeBytes', 'uploadedBy', 'uploadedAt', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['id', 'complaintId', 'ownerUid', 'ownerEmail', 'visitId', 'fileUrl', 'fileName', 'fileType', 'mimeType', 'sizeBytes', 'chunkCount', 'uploadedBy', 'uploadedAt', 'serverUpdatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.complaintId) &&
+        (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
+        data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 160 &&
+        (!('visitId' in data) || (data.visitId is string && data.visitId.size() <= 128)) &&
+        data.fileUrl is string && data.fileUrl.size() <= 400 &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200 &&
+        data.fileType in ['photo', 'video', 'audio', 'service_report', 'signed_report'] &&
+        data.mimeType is string && data.mimeType.size() <= 100 &&
+        data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 52428800 &&
+        (!('chunkCount' in data) || (data.chunkCount is number && data.chunkCount >= 0 && data.chunkCount <= 40)) &&
+        data.uploadedBy is string && data.uploadedBy.size() <= 128 &&
+        data.uploadedAt is string && data.uploadedAt.size() <= 40 &&
+        data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidAttachmentChunk(data) {
+      return data.keys().hasAll(['attachmentId', 'ownerEmail', 'index', 'data', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['attachmentId', 'ownerUid', 'ownerEmail', 'index', 'data', 'serverUpdatedAt']) &&
+        isValidId(data.attachmentId) &&
+        (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
+        data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 160 &&
+        data.index is number && data.index >= 0 && data.index < 40 &&
+        data.data is string && data.data.size() >= 1 && data.data.size() <= 750000 &&
+        data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidFeedback(data) {
+      return data.keys().hasAll(['id', 'complaintId', 'ownerEmail', 'rating', 'comment', 'createdAt', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['id', 'complaintId', 'ownerUid', 'ownerEmail', 'rating', 'comment', 'createdAt', 'serverUpdatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.complaintId) &&
+        (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
+        data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 160 &&
+        data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+        data.comment is string && data.comment.size() <= 1000 &&
+        data.createdAt is string && data.createdAt.size() <= 40 &&
+        data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'userId', 'recipient', 'channel', 'template', 'message', 'status', 'sentAt', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'recipient', 'channel', 'template', 'message', 'status', 'sentAt', 'complaintNo', 'serverUpdatedAt']) &&
+        isValidId(data.id) &&
+        data.userId is string && data.userId.size() <= 128 &&
+        data.recipient is string && data.recipient.size() <= 200 &&
+        data.channel in ['WhatsApp', 'Email'] &&
+        data.template is string && data.template.size() <= 80 &&
+        data.message is string && data.message.size() <= 1500 &&
+        data.status in ['Sent', 'Queued', 'Logged'] &&
+        data.sentAt is string && data.sentAt.size() <= 40 &&
+        (!('complaintNo' in data) || (data.complaintNo is string && data.complaintNo.size() <= 40)) &&
+        data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'actorUid', 'userId', 'userName', 'userRole', 'action', 'entity', 'entityId', 'details', 'timestamp', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['id', 'actorUid', 'userId', 'userName', 'userRole', 'action', 'entity', 'entityId', 'details', 'timestamp', 'serverUpdatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.actorUid) &&
+        data.userId is string && data.userId.size() <= 128 &&
+        data.userName is string && data.userName.size() <= 120 &&
+        data.userRole is string && data.userRole.size() <= 40 &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 120 &&
+        data.entity is string && data.entity.size() >= 1 && data.entity.size() <= 60 &&
+        data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 128 &&
+        data.details is string && data.details.size() <= 1000 &&
+        data.timestamp is string && data.timestamp.size() <= 40 &&
+        data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['companyName', 'companyAddress', 'companyPhone', 'companyEmail', 'gstNo', 'complaintNoFormat', 'slaThresholdDays', 'notificationTemplates', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['companyName', 'companyAddress', 'companyPhone', 'companyEmail', 'gstNo', 'complaintNoFormat', 'slaThresholdDays', 'notificationTemplates', 'serverUpdatedAt']) &&
+        data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 160 &&
+        data.companyAddress is string && data.companyAddress.size() <= 300 &&
+        data.companyPhone is string && data.companyPhone.size() <= 40 &&
+        data.companyEmail is string && data.companyEmail.size() <= 160 &&
+        data.gstNo is string && data.gstNo.size() <= 40 &&
+        data.complaintNoFormat is string && data.complaintNoFormat.size() <= 40 &&
+        data.slaThresholdDays is number && data.slaThresholdDays >= 1 && data.slaThresholdDays <= 90 &&
+        data.notificationTemplates is map &&
+        data.serverUpdatedAt is timestamp;
+    }
+
+    // 4. Collection Rules
+
+    match /staff_users/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (
+        request.auth.uid == userId ||
+        authEmailKey() == userId ||
+        isActiveStaff()
+      );
+      allow list: if isActiveStaff();
+      allow create: if isVerified() && isValidId(userId) && isValidStaffUser(incoming()) &&
+        incoming().serverUpdatedAt == request.time &&
+        isStaffAdmin();
+      allow update: if isVerified() && isValidId(userId) && isValidStaffUser(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().serverUpdatedAt == request.time &&
+        isStaffAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'name', 'email', 'role', 'phone', 'active', 'serverUpdatedAt']);
+      allow delete: if false;
+    }
+
+    match /customers/{customerId} {
+      allow get: if isVerified() && isValidId(customerId) && (isRecordOwner(existing()) || isActiveStaff());
+      allow list: if isActiveStaff() || (isVerified() && (resource.data.ownerUid == request.auth.uid || resource.data.ownerEmail == authEmail()));
+      allow create: if isVerified() && isValidId(customerId) && isValidCustomerProfile(incoming()) &&
+        incoming().serverUpdatedAt == request.time &&
+        (
+          isActiveStaff() ||
+          (incoming().ownerUid == request.auth.uid && incoming().ownerEmail == authEmail())
+        );
+      allow update: if isVerified() && isValidId(customerId) && isValidCustomerProfile(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().serverUpdatedAt == request.time &&
+        (
+          isActiveStaff() ||
+          (isRecordOwner(existing()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['ownerUid', 'googleId', 'name', 'contactPerson', 'phone', 'passwordConfigured', 'passwordHash', 'serverUpdatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(customerId) && isActiveStaff();
+    }
+
+    match /outlets/{outletId} {
+      allow get: if isVerified() && isValidId(outletId) && (isRecordOwner(existing()) || isActiveStaff());
+      allow list: if isActiveStaff() || (isVerified() && (resource.data.ownerUid == request.auth.uid || resource.data.ownerEmail == authEmail()));
+      allow create: if isVerified() && isValidId(outletId) && isValidOutlet(incoming()) &&
+        incoming().serverUpdatedAt == request.time &&
+        (
+          isActiveStaff() ||
+          (incoming().ownerUid == request.auth.uid && incoming().ownerEmail == authEmail())
+        );
+      allow update: if isVerified() && isValidId(outletId) && isValidOutlet(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().customerId == existing().customerId &&
+        incoming().serverUpdatedAt == request.time &&
+        (
+          isActiveStaff() ||
+          (isRecordOwner(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['ownerUid', 'name', 'address', 'city', 'serverUpdatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(outletId) && isActiveStaff();
+    }
+
+    match /devices/{deviceId} {
+      allow get: if isVerified() && isValidId(deviceId) && (isRecordOwner(existing()) || isActiveStaff());
+      allow list: if isActiveStaff() || (isVerified() && (resource.data.ownerUid == request.auth.uid || resource.data.ownerEmail == authEmail()));
+      allow create: if isVerified() && isValidId(deviceId) && isValidDevice(incoming()) &&
+        incoming().serverUpdatedAt == request.time &&
+        isActiveStaff();
+      allow update: if isVerified() && isValidId(deviceId) && isValidDevice(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().customerId == existing().customerId &&
+        incoming().serverUpdatedAt == request.time &&
+        (
+          (isActiveStaff() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['ownerUid', 'ownerEmail', 'outletId', 'productName', 'itemCode', 'model', 'serialNo', 'invoiceNo', 'invoiceDate', 'purchaseDate', 'warrantyStart', 'warrantyEnd', 'warrantyNote', 'serviceBookNo', 'specs', 'serverUpdatedAt'])) ||
+          (isRecordOwner(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['ownerUid', 'serverUpdatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(deviceId) && isActiveStaff();
+    }
+
+    match /complaints/{complaintId} {
+      allow get: if isVerified() && isValidId(complaintId) && (isRecordOwner(existing()) || isActiveStaff());
+      allow list: if isActiveStaff() || (isVerified() && (resource.data.ownerUid == request.auth.uid || resource.data.ownerEmail == authEmail()));
+      allow create: if isVerified() && isValidId(complaintId) && isValidComplaint(incoming()) &&
+        incoming().serverUpdatedAt == request.time &&
+        exists(/databases/$(database)/documents/devices/$(incoming().deviceId)) &&
+        (
+          (isRecordOwner(incoming()) && incoming().status == 'New') ||
+          isActiveStaff()
+        );
+      allow update: if isVerified() && isValidId(complaintId) && isValidComplaint(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().customerId == existing().customerId &&
+        incoming().deviceId == existing().deviceId &&
+        incoming().complaintNo == existing().complaintNo &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().serverUpdatedAt == request.time &&
+        (
+          isStaffAdmin() ||
+          (
+            isActiveStaff() &&
+            !(existing().status in ['Closed', 'Cancelled']) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'warrantyStatus', 'priority', 'description', 'issueSummary', 'assignedTechnicianId', 'assignedTechnicianName', 'assignedTechnicianPhone', 'reopenReason', 'escalated', 'customerConfirmed', 'updatedAt', 'resolvedAt', 'closedAt', 'ownerUid', 'ownerEmail', 'serverUpdatedAt'])
+          ) ||
+          (
+            isRecordOwner(existing()) &&
+            !(existing().status in ['Closed', 'Cancelled']) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['customerConfirmed', 'updatedAt', 'ownerUid', 'serverUpdatedAt'])
+          )
+        );
+      allow delete: if isVerified() && isValidId(complaintId) && isActiveStaff();
+    }
+
+    match /visits/{visitId} {
+      allow get: if isVerified() && isValidId(visitId) && (isRecordOwner(existing()) || isActiveStaff());
+      allow list: if isActiveStaff() || (isVerified() && (resource.data.ownerUid == request.auth.uid || resource.data.ownerEmail == authEmail()));
+      allow create: if isVerified() && isValidId(visitId) && isValidVisit(incoming()) &&
+        incoming().serverUpdatedAt == request.time &&
+        isActiveStaff();
+      allow update: if isVerified() && isValidId(visitId) && isValidVisit(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().complaintId == existing().complaintId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().serverUpdatedAt == request.time &&
+        isActiveStaff() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['date', 'technicianId', 'technicianName', 'technicianPhone', 'completed', 'resolved', 'nextVisitDate', 'reasonPending', 'notes', 'ownerUid', 'ownerEmail', 'serverUpdatedAt']);
+      allow delete: if isVerified() && isValidId(visitId) && isActiveStaff();
+    }
+
+    match /quotations/{quotationId} {
+      allow get: if isVerified() && isValidId(quotationId) && (isRecordOwner(existing()) || isActiveStaff());
+      allow list: if isActiveStaff() || (isVerified() && (resource.data.ownerUid == request.auth.uid || resource.data.ownerEmail == authEmail()));
+      allow create: if isVerified() && isValidId(quotationId) && isValidQuotation(incoming()) &&
+        incoming().serverUpdatedAt == request.time &&
+        isActiveStaff();
+      allow update: if isVerified() && isValidId(quotationId) && isValidQuotation(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().complaintId == existing().complaintId &&
+        incoming().serverUpdatedAt == request.time &&
+        isActiveStaff() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['quotationNo', 'amount', 'date', 'required', 'submitted', 'status', 'customerApproval', 'serviceChargesNote', 'updatedAt', 'ownerUid', 'ownerEmail', 'serverUpdatedAt']);
+      allow delete: if isVerified() && isValidId(quotationId) && isActiveStaff();
+    }
+
+    match /resolutions/{resolutionId} {
+      allow get: if isVerified() && isValidId(resolutionId) && (isRecordOwner(existing()) || isActiveStaff());
+      allow list: if isActiveStaff() || (isVerified() && (resource.data.ownerUid == request.auth.uid || resource.data.ownerEmail == authEmail()));
+      allow create: if isVerified() && isValidId(resolutionId) && isValidResolution(incoming()) &&
+        incoming().serverUpdatedAt == request.time &&
+        (isActiveStaff() || isRecordOwner(incoming()));
+      allow update: if isVerified() && isValidId(resolutionId) && isValidResolution(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().complaintId == existing().complaintId &&
+        incoming().serverUpdatedAt == request.time &&
+        (
+          (isActiveStaff() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['problemIdentified', 'resolutionDone', 'partsReplaced', 'visitedBy', 'dateResolved', 'customerConfirmation', 'remarks', 'updatedAt', 'ownerUid', 'ownerEmail', 'serverUpdatedAt'])) ||
+          (isRecordOwner(existing()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['customerConfirmation', 'updatedAt', 'ownerUid', 'serverUpdatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(resolutionId) && isActiveStaff();
+    }
+
+    match /service_book_entries/{entryId} {
+      allow get: if isVerified() && isValidId(entryId) && (isRecordOwner(existing()) || isActiveStaff());
+      allow list: if isActiveStaff() || (isVerified() && (resource.data.ownerUid == request.auth.uid || resource.data.ownerEmail == authEmail()));
+      allow create: if isVerified() && isValidId(entryId) && isValidServiceBookEntry(incoming()) &&
+        incoming().serverUpdatedAt == request.time &&
+        isActiveStaff();
+      allow update: if isVerified() && isValidId(entryId) && isValidServiceBookEntry(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().complaintId == existing().complaintId &&
+        incoming().serverUpdatedAt == request.time &&
+        isActiveStaff() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['serialNo', 'bookNo', 'sNo', 'entryDate', 'reportUrl', 'signedReportUrl', 'ownerUid', 'ownerEmail', 'serverUpdatedAt']);
+      allow delete: if isVerified() && isValidId(entryId) && isActiveStaff();
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isVerified() && isValidId(paymentId) && (isRecordOwner(existing()) || isActiveStaff());
+      allow list: if isActiveStaff() || (isVerified() && (resource.data.ownerUid == request.auth.uid || resource.data.ownerEmail == authEmail()));
+      allow create: if isVerified() && isValidId(paymentId) && isValidPayment(incoming()) &&
+        incoming().serverUpdatedAt == request.time &&
+        isActiveStaff();
+      allow update: if isVerified() && isValidId(paymentId) && isValidPayment(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().complaintId == existing().complaintId &&
+        incoming().serverUpdatedAt == request.time &&
+        isActiveStaff() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['quotationId', 'amount', 'status', 'receivedAt', 'mode', 'referenceNo', 'notes', 'ownerUid', 'ownerEmail', 'serverUpdatedAt']);
+      allow delete: if isVerified() && isValidId(paymentId) && isActiveStaff();
+    }
+
+    match /attachments/{attachmentId} {
+      allow get: if isVerified() && isValidId(attachmentId) && (isRecordOwner(existing()) || isActiveStaff());
+      allow list: if isActiveStaff() || (isVerified() && (resource.data.ownerUid == request.auth.uid || resource.data.ownerEmail == authEmail()));
+      allow create: if isVerified() && isValidId(attachmentId) && isValidAttachment(incoming()) &&
+        incoming().serverUpdatedAt == request.time &&
+        exists(/databases/$(database)/documents/complaints/$(incoming().complaintId)) &&
+        (isActiveStaff() || isRecordOwner(incoming()));
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(attachmentId) && isActiveStaff();
+    }
+
+    match /attachment_chunks/{chunkId} {
+      allow get: if isVerified() && isValidId(chunkId) && (isRecordOwner(existing()) || isActiveStaff());
+      allow list: if isActiveStaff() || (isVerified() && (resource.data.ownerUid == request.auth.uid || resource.data.ownerEmail == authEmail()));
+      allow create: if isVerified() && isValidId(chunkId) && isValidAttachmentChunk(incoming()) &&
+        incoming().serverUpdatedAt == request.time &&
+        exists(/databases/$(database)/documents/attachments/$(incoming().attachmentId)) &&
+        (isActiveStaff() || isRecordOwner(incoming()));
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(chunkId) && isActiveStaff();
+    }
+
+    match /feedback/{feedbackId} {
+      allow get: if isVerified() && isValidId(feedbackId) && (isRecordOwner(existing()) || isActiveStaff());
+      allow list: if isActiveStaff() || (isVerified() && (resource.data.ownerUid == request.auth.uid || resource.data.ownerEmail == authEmail()));
+      allow create: if isVerified() && isValidId(feedbackId) && isValidFeedback(incoming()) &&
+        incoming().serverUpdatedAt == request.time &&
+        exists(/databases/$(database)/documents/complaints/$(incoming().complaintId)) &&
+        (isActiveStaff() || isRecordOwner(incoming()));
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(feedbackId) && isActiveStaff();
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isVerified() && isValidId(notificationId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isVerified() && isValidId(notificationId) && isValidNotification(incoming()) &&
+        incoming().serverUpdatedAt == request.time &&
+        (isActiveStaff() || incoming().userId == request.auth.uid);
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isVerified() && isValidId(logId) && isActiveStaff();
+      allow list: if isActiveStaff() || (isVerified() && resource.data.actorUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(logId) && isValidAuditLog(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().serverUpdatedAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /settings/{settingId} {
+      allow get: if isVerified() && isValidId(settingId) && settingId == 'default';
+      allow list: if isActiveStaff();
+      allow create: if isVerified() && isValidId(settingId) && settingId == 'default' &&
+        isValidSettings(incoming()) &&
+        incoming().serverUpdatedAt == request.time &&
+        isStaffAdmin();
+      allow update: if isVerified() && isValidId(settingId) && settingId == 'default' &&
+        isValidSettings(incoming()) &&
+        incoming().serverUpdatedAt == request.time &&
+        isStaffAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['companyName', 'companyAddress', 'companyPhone', 'companyEmail', 'gstNo', 'complaintNoFormat', 'slaThresholdDays', 'notificationTemplates', 'serverUpdatedAt']);
+      allow delete: if false;
+    }
+  }
+}

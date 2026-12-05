@@ -1,0 +1,373 @@
+{
+  "entities": {
+    "StaffUser": {
+      "title": "StaffUser",
+      "description": "Internal Prestair System LLP staff member profile, phone number, and role assignment.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["admin", "executive", "manager", "technician", "management"] },
+        "phone": { "type": "string", "maxLength": 30 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "name", "email", "role", "active", "createdAt"]
+    },
+    "CustomerProfile": {
+      "title": "CustomerProfile",
+      "description": "Customer company profile linked to Firebase Auth UID and Gmail address.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "contactPerson": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 5, "maxLength": 25 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "passwordConfigured": { "type": "boolean" },
+        "passwordHash": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "ownerEmail", "name", "contactPerson", "phone", "email", "passwordConfigured", "createdAt"]
+    },
+    "Outlet": {
+      "title": "Outlet",
+      "description": "Customer branch or kitchen outlet address.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 300 },
+        "city": { "type": "string", "maxLength": 80 }
+      },
+      "required": ["id", "customerId", "ownerEmail", "name", "address"]
+    },
+    "Device": {
+      "title": "Device",
+      "description": "Sold commercial kitchen equipment with serial number, invoice, warranty, and service book number.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "outletId": { "type": "string", "maxLength": 128 },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "itemCode": { "type": "string", "maxLength": 80 },
+        "model": { "type": "string", "maxLength": 120 },
+        "serialNo": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "invoiceNo": { "type": "string", "maxLength": 80 },
+        "invoiceDate": { "type": "string", "maxLength": 40 },
+        "purchaseDate": { "type": "string", "maxLength": 40 },
+        "warrantyStart": { "type": "string", "maxLength": 40 },
+        "warrantyEnd": { "type": "string", "maxLength": 40 },
+        "serviceBookNo": { "type": "string", "maxLength": 60 },
+        "specs": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["id", "customerId", "ownerEmail", "productName", "serialNo", "purchaseDate", "warrantyStart", "warrantyEnd"]
+    },
+    "Complaint": {
+      "title": "Complaint",
+      "description": "Service complaint record tracking sections A-E, technician phone, and full 12-stage lifecycle.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "complaintNo": { "type": "string", "minLength": 5, "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "outletId": { "type": "string", "maxLength": 128 },
+        "deviceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "type": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "issueSummary": { "type": "string", "maxLength": 240 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 2500 },
+        "status": {
+          "type": "string",
+          "enum": ["New", "Warranty Verified", "Quotation Pending", "Quotation Submitted", "Approved", "Rejected", "Technician Assigned", "Visit Scheduled", "Visit Done", "Resolved", "Closed", "Reopened", "Cancelled"]
+        },
+        "warrantyStatus": { "type": "string", "enum": ["In Warranty", "Out of Warranty"] },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Critical"] },
+        "assignedTechnicianId": { "type": "string", "maxLength": 128 },
+        "assignedTechnicianName": { "type": "string", "maxLength": 120 },
+        "assignedTechnicianPhone": { "type": "string", "maxLength": 30 },
+        "reopenReason": { "type": "string", "maxLength": 500 },
+        "escalated": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "complaintNo", "customerId", "ownerEmail", "deviceId", "type", "description", "status", "warrantyStatus", "priority", "escalated", "createdAt", "updatedAt"]
+    },
+    "Visit": {
+      "title": "Visit",
+      "description": "Technician field service visit log with scheduled date and direct technician phone number.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "complaintId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "visitNo": { "type": "number" },
+        "date": { "type": "string", "maxLength": 40 },
+        "technicianId": { "type": "string", "maxLength": 128 },
+        "technicianName": { "type": "string", "maxLength": 120 },
+        "technicianPhone": { "type": "string", "maxLength": 30 },
+        "completed": { "type": "boolean" },
+        "resolved": { "type": "boolean" },
+        "nextVisitDate": { "type": "string", "maxLength": 40 },
+        "reasonPending": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "complaintId", "ownerEmail", "visitNo", "date", "technicianId", "technicianName", "completed", "resolved", "createdAt"]
+    },
+    "Quotation": {
+      "title": "Quotation",
+      "description": "Out-of-warranty service quotation and customer approval tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "complaintId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "quotationNo": { "type": "string", "maxLength": 60 },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "maxLength": 40 },
+        "required": { "type": "boolean" },
+        "submitted": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["Pending", "Submitted", "Approved", "Rejected"] },
+        "customerApproval": { "type": "string", "enum": ["Pending", "Approved", "Rejected"] },
+        "serviceChargesNote": { "type": "string", "maxLength": 600 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "complaintId", "ownerEmail", "quotationNo", "amount", "status", "customerApproval", "updatedAt"]
+    },
+    "Resolution": {
+      "title": "Resolution",
+      "description": "Problem identified, work performed, parts replaced, and customer confirmation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "complaintId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "problemIdentified": { "type": "string", "maxLength": 1500 },
+        "resolutionDone": { "type": "string", "maxLength": 1500 },
+        "partsReplaced": { "type": "string", "maxLength": 500 },
+        "visitedBy": { "type": "string", "maxLength": 120 },
+        "dateResolved": { "type": "string", "maxLength": 40 },
+        "customerConfirmation": { "type": "boolean" },
+        "remarks": { "type": "string", "maxLength": 1000 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "complaintId", "ownerEmail", "problemIdentified", "resolutionDone", "customerConfirmation", "updatedAt"]
+    },
+    "ServiceBookEntry": {
+      "title": "ServiceBookEntry",
+      "description": "Signed service book entry and report references.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "complaintId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "serialNo": { "type": "string", "maxLength": 80 },
+        "bookNo": { "type": "string", "maxLength": 60 },
+        "sNo": { "type": "string", "maxLength": 60 },
+        "entryDate": { "type": "string", "maxLength": 40 },
+        "reportUrl": { "type": "string", "maxLength": 400 },
+        "signedReportUrl": { "type": "string", "maxLength": 400 }
+      },
+      "required": ["id", "complaintId", "ownerEmail", "serialNo", "bookNo", "entryDate"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Service payment record linked to complaint and quotation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "complaintId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "quotationId": { "type": "string", "maxLength": 128 },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pending", "Partial", "Received"] },
+        "receivedAt": { "type": "string", "maxLength": 40 },
+        "mode": { "type": "string", "maxLength": 30 },
+        "referenceNo": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["id", "complaintId", "ownerEmail", "amount", "status"]
+    },
+    "Attachment": {
+      "title": "Attachment",
+      "description": "Metadata for customer/technician photos, videos, voice recordings, and service reports.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "complaintId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "fileUrl": { "type": "string", "maxLength": 400 },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "fileType": { "type": "string", "enum": ["photo", "video", "audio", "service_report", "signed_report"] },
+        "mimeType": { "type": "string", "maxLength": 100 },
+        "sizeBytes": { "type": "number" },
+        "chunkCount": { "type": "number" },
+        "uploadedBy": { "type": "string", "maxLength": 128 },
+        "uploadedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "complaintId", "ownerEmail", "fileUrl", "fileName", "fileType", "mimeType", "sizeBytes", "uploadedBy", "uploadedAt"]
+    },
+    "AttachmentChunk": {
+      "title": "AttachmentChunk",
+      "description": "Immutable base64 media chunk (<= 550KB) persisted in Firestore for cross-deployment media playback.",
+      "type": "object",
+      "properties": {
+        "attachmentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "index": { "type": "number" },
+        "data": { "type": "string", "maxLength": 750000 }
+      },
+      "required": ["attachmentId", "ownerEmail", "index", "data"]
+    },
+    "Feedback": {
+      "title": "Feedback",
+      "description": "Customer satisfaction rating and comment submitted after resolution.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "complaintId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "complaintId", "ownerEmail", "rating", "comment", "createdAt"]
+    },
+    "NotificationRecord": {
+      "title": "NotificationRecord",
+      "description": "WhatsApp and Email notification dispatch log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "recipient": { "type": "string", "maxLength": 200 },
+        "channel": { "type": "string", "enum": ["WhatsApp", "Email"] },
+        "template": { "type": "string", "maxLength": 80 },
+        "message": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["Sent", "Queued", "Logged"] },
+        "sentAt": { "type": "string", "maxLength": 40 },
+        "complaintNo": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "recipient", "channel", "template", "message", "status", "sentAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable audit trail entry for complaint, customer, and staff actions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "userRole": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "entity": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "timestamp": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "actorUid", "userId", "userName", "userRole", "action", "entity", "entityId", "details", "timestamp"]
+    },
+    "SystemSettings": {
+      "title": "SystemSettings",
+      "description": "Prestair System LLP company profile, SLA threshold, and notification templates.",
+      "type": "object",
+      "properties": {
+        "companyName": { "type": "string", "maxLength": 160 },
+        "companyAddress": { "type": "string", "maxLength": 300 },
+        "companyPhone": { "type": "string", "maxLength": 40 },
+        "companyEmail": { "type": "string", "maxLength": 160 },
+        "gstNo": { "type": "string", "maxLength": 40 },
+        "complaintNoFormat": { "type": "string", "maxLength": 40 },
+        "slaThresholdDays": { "type": "number" }
+      },
+      "required": ["companyName", "companyPhone", "companyEmail", "slaThresholdDays"]
+    }
+  },
+  "firestore": {
+    "/staff_users/{userId}": {
+      "schema": { "$ref": "#/entities/StaffUser" },
+      "description": "Internal Prestair staff roles, phone numbers, and account status."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/CustomerProfile" },
+      "description": "Customer profiles containing PII restricted to owner or verified staff."
+    },
+    "/outlets/{outletId}": {
+      "schema": { "$ref": "#/entities/Outlet" },
+      "description": "Customer outlet locations linked to customer accounts."
+    },
+    "/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/Device" },
+      "description": "Purchased kitchen equipment records linked to customer owners."
+    },
+    "/complaints/{complaintId}": {
+      "schema": { "$ref": "#/entities/Complaint" },
+      "description": "Customer and staff complaint records with lifecycle status and assigned technician phone."
+    },
+    "/visits/{visitId}": {
+      "schema": { "$ref": "#/entities/Visit" },
+      "description": "Technician field service visits with schedule date and technician contact number."
+    },
+    "/quotations/{quotationId}": {
+      "schema": { "$ref": "#/entities/Quotation" },
+      "description": "Out-of-warranty quotations linked to complaints."
+    },
+    "/resolutions/{resolutionId}": {
+      "schema": { "$ref": "#/entities/Resolution" },
+      "description": "Service resolution notes and customer confirmation."
+    },
+    "/service_book_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/ServiceBookEntry" },
+      "description": "Service book and signed service report records."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Service charge payment status and mode tracking."
+    },
+    "/attachments/{attachmentId}": {
+      "schema": { "$ref": "#/entities/Attachment" },
+      "description": "Attachment metadata for complaint photos, videos, audio notes, and PDFs."
+    },
+    "/attachment_chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/AttachmentChunk" },
+      "description": "Write-once base64 media chunks stored in Firestore for cross-deployment playback."
+    },
+    "/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/Feedback" },
+      "description": "Customer feedback submissions linked to resolved complaints."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationRecord" },
+      "description": "WhatsApp and email notification dispatch logs."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable audit entries for compliance tracking."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSettings" },
+      "description": "Company configuration, SLA thresholds, and notification templates."
+    }
+  }
+}
