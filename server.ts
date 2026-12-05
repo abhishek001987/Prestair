@@ -32,7 +32,12 @@ import type {
 
 dotenv.config();
 
-const PORT = Number(process.env.PORT) || 3000;
+const ENV_PORT =
+  process.env.SERVER_PORT ||
+  process.env.APP_PORT ||
+  (process.env.PORT && process.env.PORT !== process.env.NGINX_PORT ? process.env.PORT : '') ||
+  process.env.DEFAULT_APP_PORT;
+const PORT = Number(ENV_PORT) || 3000;
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
 if (!fs.existsSync(UPLOADS_DIR)) {
@@ -2088,7 +2093,11 @@ async function startServer() {
   });
 
   // Mount Vite middleware in dev or serve dist in production
-  const isProd = process.env.NODE_ENV === 'production';
+  const distDir = path.resolve(process.cwd(), 'dist');
+  const hasDistBuild = fs.existsSync(path.join(distDir, 'index.html'));
+  const isProd =
+    process.env.NODE_ENV === 'production' ||
+    (hasDistBuild && Boolean(process.env.SERVER_PORT || process.env.APP_PORT));
   if (!isProd) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -2096,7 +2105,6 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
@@ -2104,7 +2112,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Prestair System LLP CMS listening on http://localhost:${PORT}`);
+    console.log(`Prestair System LLP CMS listening on http://0.0.0.0:${PORT} (mode: ${isProd ? 'production' : 'development'})`);
   });
 }
 
